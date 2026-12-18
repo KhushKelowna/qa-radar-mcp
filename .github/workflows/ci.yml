@@ -4,6 +4,10 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    # REQ-CI-003: nightly, so a change in the live radar or GitHub's API shows up without a PR.
+    - cron: "17 6 * * *"
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -33,3 +37,20 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+
+  # REQ-CI-003: read-only checks through the built server against the live radar and real GitHub.
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Live tests
+        run: npm run test:live
+        env:
+          # The workflow's own read-only token, only to raise GitHub's rate limit for issue reads.
+          GITHUB_TOKEN: ${{ github.token }}
