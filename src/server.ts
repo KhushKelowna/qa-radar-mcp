@@ -22,7 +22,7 @@ import { BugSourceError, collectBugs, type BugSearchSources } from "./bug-source
 import { RadarError, type RadarClient } from "./radar-client.js";
 
 export const SERVER_NAME = "qa-radar";
-export const SERVER_VERSION = "0.3.0";
+export const SERVER_VERSION = "1.0.0";
 
 /** REQ-TOOL-006: every tool only reads, from a service outside this machine. */
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true } as const;
