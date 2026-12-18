@@ -1,0 +1,12 @@
+{
+  "enabledMcpjsonServers": ["qa-radar"],
+  "permissions": {
+    "allow": [
+      "mcp__qa-radar__list_projects",
+      "mcp__qa-radar__list_flaky_tests",
+      "mcp__qa-radar__get_test_history",
+      "mcp__qa-radar__find_similar_issues",
+      "mcp__qa-radar__draft_bug_report"
+    ]
+  }
+}
