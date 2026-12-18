@@ -6,7 +6,8 @@ bugs. Part of the author's AI-first QA portfolio, written with Claude Code.
 
 ## Source of truth
 
-- `docs/requirements.md` holds this repo's requirements (`REQ-API`, `REQ-TOOL`, `REQ-CI`).
+- `docs/requirements.md` holds this repo's requirements (`REQ-API`, `REQ-TOOL`, `REQ-DUP`,
+  `REQ-BUG`, `REQ-CI`).
   Update it first when behaviour changes, and reference the IDs in test names, e.g.
   `it("REQ-TOOL-002: leaves out tests with no score")`.
 - The radar's own rules (score, labels, read API) live in its `specs/`. Never re-define them here;
@@ -21,13 +22,16 @@ bugs. Part of the author's AI-first QA portfolio, written with Claude Code.
 
 - Pure logic (schemas, formatting, ranking) goes in `src/lib/` with no network or file access,
   and every exported function there gets unit tests, written first.
-- `src/radar-client.ts` is the only code that talks to the radar. Its `fetch` is injectable so
+- `src/radar-client.ts` is the only code that talks to the radar, and `src/bug-sources.ts` the
+  only code that talks to GitHub. Its `fetch` is injectable so
   tests never touch the network.
 - Validate all external input (tool arguments, radar responses, environment) with zod at the boundary.
 - No `any`. No paid APIs or API keys. Read-only: the server never writes to the radar.
 - Tool errors are returned as `isError` results with a message that tells the model what to do
   next. Never throw out of a tool handler.
-- Test data is synthetic (`src/test/fixtures.ts`). Never commit real company data.
+- Test data is synthetic (`src/test/fixtures.ts`, `data/`). Never commit real company data.
+- Duplicate search thresholds change only together with the evaluation set (REQ-DUP-010), and the
+  README's evaluation table is updated with them.
 
 ## Commands
 
