@@ -1,6 +1,6 @@
 {
   "name": "qa-radar-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MCP server that lets Claude query Flaky Test Radar results and search for duplicate bugs.",
   "license": "MIT",
   "type": "module",
@@ -11,7 +11,8 @@
     "qa-radar-mcp": "dist/index.js"
   },
   "files": [
-    "dist/"
+    "dist/",
+    "data/"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

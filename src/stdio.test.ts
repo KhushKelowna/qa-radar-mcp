@@ -54,16 +54,37 @@ describe("stdio server", () => {
     }
   });
 
-  it("REQ-API-001: refuses to start with a bad RADAR_URL", () => {
-    let stderr = "";
+  it("REQ-DUP-005: searches the bundled demo bugs when no bug source is set", async () => {
+    const client = await start({ RADAR_URL: radarUrl });
+    try {
+      const result = await client.callTool({
+        name: "find_similar_issues",
+        arguments: { text: "Token refresh fails with ECONNRESET" },
+      });
+      expect(result.structuredContent).toMatchObject({ sources: [expect.stringContaining("synthetic")] });
+      expect((result.structuredContent as { matches: { id: string }[] }).matches[0]?.id).toBe("DEMO-107");
+    } finally {
+      await client.close();
+    }
+  });
+
+  function startupError(env: Record<string, string>): string {
     try {
       execFileSync(process.execPath, ["dist/index.js"], {
-        env: { PATH: process.env.PATH ?? "", RADAR_URL: "ftp://radar" },
+        env: { PATH: process.env.PATH ?? "", ...env },
         stdio: ["ignore", "ignore", "pipe"],
       });
     } catch (error) {
-      stderr = String((error as { stderr?: Buffer }).stderr);
+      return String((error as { stderr?: Buffer }).stderr);
     }
-    expect(stderr).toContain("RADAR_URL must be an http or https URL");
+    return "";
+  }
+
+  it("REQ-API-001: refuses to start with a bad RADAR_URL", () => {
+    expect(startupError({ RADAR_URL: "ftp://radar" })).toContain("RADAR_URL must be an http or https URL");
+  });
+
+  it("REQ-DUP-009: refuses to start with a missing BUG_FILE", () => {
+    expect(startupError({ BUG_FILE: "/nonexistent/bugs.json" })).toContain("Could not read the bug file");
   });
 });
