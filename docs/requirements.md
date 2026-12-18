@@ -89,9 +89,28 @@ Test names reference these IDs.
   with backtick runs shortened so it cannot close the block.
 - **REQ-BUG-004:** The tool only drafts. Filing the bug is left to the person (REQ-DUP-008).
 
+## Claude Code setup (`REQ-CC`)
+
+- **REQ-CC-001:** `.mcp.json` registers the server as `qa-radar` for anyone who opens the repo in
+  Claude Code. It runs the built server (`node dist/index.js`) over stdio. A test starts exactly
+  the configured command and lists its tools.
+- **REQ-CC-002:** `.claude/settings.json` allows the server's tools without a prompt, by name. It
+  only lists read-only tools, and a test checks every listed tool exists and is read-only.
+- **REQ-CC-003:** The skill `.claude/skills/triage-flaky-test/SKILL.md` tells Claude how to triage
+  a flaky test with the server: find the flakiest tests, read the history, look for an existing
+  bug, and only then draft a new one. It never files a bug. A test checks the skill's front matter
+  and that every tool it names exists on the server.
+- **REQ-CC-004:** The server offers an MCP prompt, `triage_flaky_test`, with a required `project`
+  and optional `branch`, so clients other than Claude Code get the same steps. It names the same
+  tools as the skill.
+
 ## CI (`REQ-CI`)
 
 - **REQ-CI-001:** CI runs lint, type check, unit and contract tests, and the build on every pull
   request and on `main`.
 - **REQ-CI-002:** A test starts the built server as a child process over stdio, as Claude Code
   would, and calls a tool against a local fake radar.
+- **REQ-CI-003:** A live job runs `npm run test:live` against the live radar and real GitHub on
+  every pull request, on `main` and nightly. It only reads. It checks that the radar's real
+  answers still parse and keep the radar's rules: scores from 0 to 100, labels that match the
+  score (REQ-SCORE-008), flakiest first, and history strips of `P`, `F` and `S`.
