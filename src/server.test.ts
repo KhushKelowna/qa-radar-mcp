@@ -5,6 +5,8 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, describe, expect, it } from "vitest";
+import { GitHubIssues } from "./bug-sources.js";
+import type { Bug } from "./lib/similarity.js";
 import { RadarClient, type Fetch } from "./radar-client.js";
 import { createServer } from "./server.js";
 import { projectTest, testDetail } from "./test/fixtures.js";
@@ -33,10 +35,42 @@ const fetch: Fetch = async (input) => {
   return route ? route() : Response.json({ error: "Not found." }, { status: 404 });
 };
 
+const fileBugs: Bug[] = [
+  {
+    id: "BUG-1",
+    title: "Checkout discount total never appears",
+    body: 'Timeout 5000ms waiting for [data-testid="discount-total"] after applying a code.',
+    state: "open",
+    url: "https://bugs.example.com/1",
+    source: "demo",
+  },
+  { id: "BUG-2", title: "Cart badge count wrong", body: "Badge shows a stale count.", state: "closed", url: null, source: "demo" },
+  { id: "BUG-3", title: "Discount code case sensitive", body: "Uppercase codes rejected.", state: "closed", url: null, source: "demo" },
+];
+
+const githubFetch: Fetch = async (input) => {
+  if (input.includes("/repos/o/limited/")) return new Response("{}", { status: 429 });
+  return Response.json([
+    {
+      number: 9,
+      title: "Discount total missing at checkout",
+      body: "Timeout waiting for discount-total.",
+      state: "open",
+      html_url: "https://github.com/o/r/issues/9",
+    },
+  ]);
+};
+
 let client: Client | undefined;
 
-async function connect(): Promise<Client> {
-  const server = createServer(new RadarClient({ baseUrl: "http://radar.test", timeoutMs: 1000, fetch }));
+async function connect(options: { repos?: string[]; withFile?: boolean } = {}): Promise<Client> {
+  const github = new GitHubIssues({ fetch: githubFetch, timeoutMs: 1000, apiUrl: "http://gh.test" });
+  const file = options.withFile === false ? null : { name: "demo", bugs: fileBugs };
+  const server = createServer(new RadarClient({ baseUrl: "http://radar.test", timeoutMs: 1000, fetch }), {
+    file,
+    repos: options.repos ?? [],
+    github,
+  });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
   client = new Client({ name: "contract-test", version: "1.0.0" });
@@ -55,9 +89,15 @@ function text(result: Awaited<ReturnType<Client["callTool"]>>): string {
 }
 
 describe("MCP contract", () => {
-  it("REQ-TOOL-006: lists the three read-only tools with input and output schemas", async () => {
+  it("REQ-TOOL-006: lists the five read-only tools with input and output schemas", async () => {
     const { tools } = await (await connect()).listTools();
-    expect(tools.map((tool) => tool.name).sort()).toEqual(["get_test_history", "list_flaky_tests", "list_projects"]);
+    expect(tools.map((tool) => tool.name).sort()).toEqual([
+      "draft_bug_report",
+      "find_similar_issues",
+      "get_test_history",
+      "list_flaky_tests",
+      "list_projects",
+    ]);
     for (const tool of tools) {
       expect(tool.annotations).toMatchObject({ readOnlyHint: true, openWorldHint: true, destructiveHint: false });
       expect(tool.description).toBeTruthy();
@@ -139,5 +179,86 @@ describe("MCP contract", () => {
       arguments: { project: "demo-shop", limit: 500 },
     });
     expect(result.isError).toBe(true);
+  });
+
+  it("REQ-DUP-001: find_similar_issues ranks the configured bugs with verdicts and shared terms", async () => {
+    const result = await (await connect()).callTool({
+      name: "find_similar_issues",
+      arguments: { text: "Discount total does not appear at checkout: timeout waiting for discount-total" },
+    });
+    expect(result.isError).toBeFalsy();
+    const data = result.structuredContent as { searched: number; sources: string[]; matches: { id: string; verdict: string; sharedTerms: string[] }[] };
+    expect(data.searched).toBe(3);
+    expect(data.sources).toEqual(["demo"]);
+    expect(data.matches[0]).toMatchObject({ id: "BUG-1", verdict: "likely duplicate", url: "https://bugs.example.com/1" });
+    expect(data.matches[0]?.sharedTerms).toContain("discount total");
+    expect(text(result)).toMatch(/^Searched 3 bugs in demo\. \d similar:/);
+  });
+
+  it("REQ-DUP-001: find_similar_issues filters by state", async () => {
+    const result = await (await connect()).callTool({
+      name: "find_similar_issues",
+      arguments: { text: "Cart badge count wrong", state: "open" },
+    });
+    expect(result.structuredContent).toMatchObject({ searched: 1, matches: [] });
+    expect(text(result)).toContain("No similar bug found");
+  });
+
+  it("REQ-DUP-005: find_similar_issues searches configured repositories, or only the repo asked for", async () => {
+    const c = await connect({ repos: ["o/r"] });
+    const all = await c.callTool({ name: "find_similar_issues", arguments: { text: "discount total missing" } });
+    expect(all.structuredContent).toMatchObject({ searched: 4, sources: ["demo", "o/r"] });
+    const one = await c.callTool({ name: "find_similar_issues", arguments: { text: "discount total missing", repo: "o/other" } });
+    expect(one.structuredContent).toMatchObject({ searched: 1, sources: ["o/other"], matches: [{ id: "#9" }] });
+  });
+
+  it("REQ-DUP-006: a GitHub rate limit is a tool error that suggests GITHUB_TOKEN", async () => {
+    const result = await (await connect()).callTool({
+      name: "find_similar_issues",
+      arguments: { text: "discount total missing", repo: "o/limited" },
+    });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain("GITHUB_TOKEN");
+  });
+
+  it("REQ-TOOL-008: find_similar_issues rejects a repo that is not owner/name", async () => {
+    const result = await (await connect()).callTool({
+      name: "find_similar_issues",
+      arguments: { text: "discount total missing", repo: "o/r/../../x" },
+    });
+    expect(result.isError).toBe(true);
+  });
+
+  it("REQ-BUG-001: draft_bug_report drafts a report and lists possible duplicates", async () => {
+    const result = await (await connect()).callTool({ name: "draft_bug_report", arguments: { testId: "t1" } });
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toMatchObject({
+      title: "Flaky test: web/checkout > applies discount code (34% flaky)",
+      labels: ["flaky-test", "web"],
+      duplicateSearchError: null,
+    });
+    const duplicates = (result.structuredContent as { possibleDuplicates: { id: string; verdict: string }[] }).possibleDuplicates;
+    expect(duplicates[0]).toMatchObject({ id: "BUG-1", verdict: "likely duplicate" });
+    const body = text(result);
+    expect(body).toContain("## Possible duplicates");
+    expect(body).toContain("[BUG-1 Checkout discount total never appears](https://bugs.example.com/1)");
+    expect(body.endsWith("This is a draft. Nothing was filed.")).toBe(true);
+  });
+
+  it("REQ-BUG-002: draft_bug_report still drafts when the duplicate search fails", async () => {
+    const result = await (await connect({ repos: ["o/limited"], withFile: false })).callTool({
+      name: "draft_bug_report",
+      arguments: { testId: "t1" },
+    });
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toMatchObject({ possibleDuplicates: [] });
+    expect((result.structuredContent as { duplicateSearchError: string }).duplicateSearchError).toContain("rate limit");
+    expect(text(result)).toContain("The duplicate search failed:");
+  });
+
+  it("REQ-API-005: draft_bug_report on an unknown test is a tool error", async () => {
+    const result = await (await connect()).callTool({ name: "draft_bug_report", arguments: { testId: "nope" } });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain("Call list_flaky_tests");
   });
 });

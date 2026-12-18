@@ -1,14 +1,30 @@
-/** Server configuration from environment variables (REQ-API-001, REQ-API-004). */
+/** Server configuration from environment variables (REQ-API-001, REQ-API-004, REQ-DUP-005). */
+import { parseRepoList } from "./bug-schemas.js";
+
 export const DEFAULT_RADAR_URL = "https://flaky-test-radar.vercel.app";
 const DEFAULT_TIMEOUT_MS = 10_000;
 
 export interface Config {
   radarUrl: string;
   timeoutMs: number;
+  bugRepos: string[];
+  /** Path of a bug file. Undefined with no BUG_REPOS means the bundled demo bugs. */
+  bugFile: string | undefined;
+  useDemoBugs: boolean;
+  githubToken: string | undefined;
 }
 
 export function parseConfig(env: Record<string, string | undefined>): Config {
-  return { radarUrl: parseRadarUrl(env.RADAR_URL), timeoutMs: parseTimeout(env.RADAR_TIMEOUT_MS) };
+  const bugRepos = parseRepoList(env.BUG_REPOS);
+  const bugFile = env.BUG_FILE || undefined;
+  return {
+    radarUrl: parseRadarUrl(env.RADAR_URL),
+    timeoutMs: parseTimeout(env.RADAR_TIMEOUT_MS),
+    bugRepos,
+    bugFile,
+    useDemoBugs: bugRepos.length === 0 && bugFile === undefined,
+    githubToken: env.GITHUB_TOKEN || undefined,
+  };
 }
 
 function parseRadarUrl(value: string | undefined): string {

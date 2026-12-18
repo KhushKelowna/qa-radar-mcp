@@ -1,0 +1,19 @@
+{
+  "about": "Labelled new-bug texts for calibrating duplicate search against data/demo-bugs.json (REQ-DUP-010). Synthetic.",
+  "cases": [
+    { "text": "web/checkout > applies discount code. Timeout 5000ms exceeded waiting for [data-testid=\"discount-total\"]", "duplicateOf": "DEMO-101" },
+    { "text": "mobile/profile > avatar updates on save. Appium: element 'avatar-image' still loading after 10s", "duplicateOf": "DEMO-103" },
+    { "text": "web/dashboard > loads chart after login. Element is not attached to the DOM: svg[data-testid=chart]", "duplicateOf": "DEMO-105" },
+    { "text": "api/auth > refreshes an expired token. ECONNRESET while calling /oauth/token", "duplicateOf": "DEMO-107" },
+    { "text": "web/search > shows empty state. Expected 0 results, received 1 (stale cache)", "duplicateOf": "DEMO-109" },
+    { "text": "mobile/onboarding > skips intro on second launch. Intro screen visible on second launch", "duplicateOf": "DEMO-111" },
+    { "text": "Cart badge shows old count after deleting an item", "duplicateOf": "DEMO-114" },
+    { "text": "Discount code field rejects uppercase codes", "duplicateOf": "DEMO-102" },
+    { "text": "Uploading a big file over 10 MB crashes with a server error", "duplicateOf": "DEMO-112" },
+    { "text": "Profile screen: Save stays disabled in landscape", "duplicateOf": "DEMO-104" },
+    { "text": "Settings page crashes when changing language", "duplicateOf": null },
+    { "text": "Push notifications arrive twice on iOS", "duplicateOf": null },
+    { "text": "Password reset email never arrives", "duplicateOf": null },
+    { "text": "Order history page shows prices without currency symbol", "duplicateOf": null }
+  ]
+}

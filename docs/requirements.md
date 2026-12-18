@@ -42,6 +42,53 @@ Test names reference these IDs.
 - **REQ-TOOL-008:** Tool input is validated. A project slug is lowercase letters, digits and
   hyphens. A test ID is letters, digits, `_` and `-`, at most 64 characters.
 
+## Duplicate bug search (`REQ-DUP`)
+
+- **REQ-DUP-001:** `find_similar_issues` takes the text of a new bug (title and any details,
+  3 to 5000 characters) and optional `repo` (`owner/name`), `state` (`open`, `closed` or `all`,
+  default `all`) and `limit` (1 to 20, default 5). It returns existing bugs ranked by similarity.
+- **REQ-DUP-002:** Ranking runs locally with no API calls and no model: TF-IDF weighted cosine
+  similarity over each bug's title and body. Text is lowercased and split into words, which lose
+  common suffixes (`-ing`, `-ed`, `-es`, `-s`) so word forms match, and shared terms are shown as written; digits are
+  replaced with `0` so `5000ms` and `3000ms` match; common English words are dropped; pairs of
+  adjacent words count as extra terms; title terms count twice.
+- **REQ-DUP-003:** A match scoring 0.3 or more is a "likely duplicate" and 0.15 to 0.3 is
+  "related". Lower scores are left out. When nothing scores 0.15, the answer says no similar bug
+  was found and how many bugs were searched. The thresholds are calibrated on the evaluation set
+  (REQ-DUP-010) and change only with it.
+- **REQ-DUP-004:** Each match shows the bug's number, title, state, link, score as a whole
+  percentage, verdict and up to 5 shared terms that contributed most, so a person can see why it matched.
+- **REQ-DUP-005:** Bugs come from the GitHub repositories in `BUG_REPOS` (comma-separated
+  `owner/name`), or from the JSON file in `BUG_FILE`, or both. With neither set, the server uses
+  its bundled synthetic demo bugs (`data/demo-bugs.json`). A `repo` argument searches only that
+  repository.
+- **REQ-DUP-006:** GitHub issues are read with the public REST API (`GET /repos/{owner}/{repo}/issues`,
+  most recently updated first, at most 300 per repository). Pull requests are left out.
+  `GITHUB_TOKEN` is optional and raises GitHub's rate limit. Responses are validated, and a rate
+  limit answer becomes a tool error that suggests setting `GITHUB_TOKEN`.
+- **REQ-DUP-007:** Issues read from a repository are cached for 5 minutes, so a conversation does
+  not use up the rate limit.
+- **REQ-DUP-008:** The server never creates, edits or comments on issues.
+- **REQ-DUP-010:** A labelled evaluation set (`data/demo-eval.json`) of new-bug texts, each with
+  the demo bug it duplicates or none, runs in CI against the demo bugs. Every duplicate must rank
+  first and score at least "related", at least 80% of them must be "likely duplicate", and no text
+  without a duplicate may get a "likely duplicate".
+- **REQ-DUP-009:** A `BUG_FILE` or demo file that is missing or invalid stops the server at
+  start-up with a clear message.
+
+## Bug report drafts (`REQ-BUG`)
+
+- **REQ-BUG-001:** `draft_bug_report` takes a test ID and returns a Markdown bug report for the
+  flaky test: a title with the test and its score, a summary, the evidence (up to 5 commits that
+  both passed and failed, newest first, with branch), the latest failure message and run link, and
+  suggested labels (`flaky-test` and the suite's first path segment, for example `web`).
+- **REQ-BUG-002:** The draft ends with possible duplicates: it runs the same search as
+  `find_similar_issues` on the draft's title and failure message. If that search fails, the draft
+  is still returned with a note saying why.
+- **REQ-BUG-003:** The failure message is quoted in a fenced code block, cut to 1000 characters,
+  with backtick runs shortened so it cannot close the block.
+- **REQ-BUG-004:** The tool only drafts. Filing the bug is left to the person (REQ-DUP-008).
+
 ## CI (`REQ-CI`)
 
 - **REQ-CI-001:** CI runs lint, type check, unit and contract tests, and the build on every pull

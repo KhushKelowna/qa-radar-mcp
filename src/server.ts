@@ -13,11 +13,15 @@ import {
   selectTests,
   toPercent,
 } from "./lib/format.js";
+import { draftBugReport, formatDuplicateSection, formatMatches, type DuplicateSearch } from "./lib/bug-report.js";
+import { repoSchema } from "./lib/bug-schemas.js";
 import { labelSchema, projectSlugSchema, testIdSchema } from "./lib/inputs.js";
+import { buildIndex, rankSimilar, type Match } from "./lib/similarity.js";
+import { BugSourceError, collectBugs, type BugSearchSources } from "./bug-sources.js";
 import { RadarError, type RadarClient } from "./radar-client.js";
 
 export const SERVER_NAME = "qa-radar";
-export const SERVER_VERSION = "0.1.0";
+export const SERVER_VERSION = "0.2.0";
 
 /** REQ-TOOL-006: every tool only reads, from a service outside this machine. */
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true } as const;
@@ -76,6 +80,45 @@ const getTestHistoryOutput = z.object({
     .nullable(),
 });
 
+const matchOutput = z.object({
+  id: z.string(),
+  title: z.string(),
+  state: z.enum(["open", "closed"]),
+  url: z.string().nullable(),
+  source: z.string(),
+  scorePercent: z.number().int(),
+  verdict: z.enum(["likely duplicate", "related"]),
+  sharedTerms: z.array(z.string()),
+});
+
+const findSimilarIssuesOutput = z.object({
+  searched: z.number().int(),
+  sources: z.array(z.string()),
+  matches: z.array(matchOutput),
+});
+
+const draftBugReportOutput = z.object({
+  title: z.string(),
+  labels: z.array(z.string()),
+  body: z.string(),
+  possibleDuplicates: z.array(matchOutput),
+  duplicateSearchError: z.string().nullable(),
+});
+
+function matchData(match: Match): z.infer<typeof matchOutput> {
+  const { bug } = match;
+  return {
+    id: bug.id,
+    title: bug.title,
+    state: bug.state,
+    url: bug.url,
+    source: bug.source,
+    scorePercent: toPercent(match.score),
+    verdict: match.verdict,
+    sharedTerms: match.sharedTerms,
+  };
+}
+
 /** REQ-TOOL-007: text for the model plus structured content; radar errors become tool errors. */
 async function answer<T extends Record<string, unknown>>(
   run: () => Promise<{ text: string; data: T }>,
@@ -85,12 +128,12 @@ async function answer<T extends Record<string, unknown>>(
     return { content: [{ type: "text", text }], structuredContent: data };
   } catch (error) {
     const message =
-      error instanceof RadarError ? error.message : `Unexpected error: ${error instanceof Error ? error.message : String(error)}`;
+      error instanceof RadarError || error instanceof BugSourceError ? error.message : `Unexpected error: ${error instanceof Error ? error.message : String(error)}`;
     return { isError: true, content: [{ type: "text", text: message }] };
   }
 }
 
-export function createServer(radar: RadarClient): McpServer {
+export function createServer(radar: RadarClient, bugSources: BugSearchSources): McpServer {
   const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
 
   server.registerTool(
@@ -195,6 +238,84 @@ export function createServer(radar: RadarClient): McpServer {
                   startedAt: test.latestFailure.startedAt,
                 }
               : null,
+          },
+        };
+      }),
+  );
+
+  async function searchBugs(text: string, options: { repo?: string; state: "open" | "closed" | "all"; limit: number }) {
+    const collected = await collectBugs(bugSources, options.repo);
+    const bugs = options.state === "all" ? collected.bugs : collected.bugs.filter((bug) => bug.state === options.state);
+    return { matches: rankSimilar(buildIndex(bugs), text, options.limit), searched: bugs.length, sources: collected.sources };
+  }
+
+  server.registerTool(
+    "find_similar_issues",
+    {
+      title: "Find similar bugs",
+      description:
+        "Searches existing bugs for ones similar to a new bug, to avoid filing a duplicate. Pass the new bug's title and " +
+        "details (error message, test name). Ranks locally by shared words; each match has a score, a verdict " +
+        "(likely duplicate or related) and the shared terms that explain it.",
+      inputSchema: {
+        text: z.string().min(3).max(5000).describe("The new bug: title plus any details such as the error message."),
+        repo: repoSchema.optional().describe("Search only this GitHub repository (owner/name). Default: the configured sources."),
+        state: z.enum(["open", "closed", "all"]).default("all").describe("Which bugs to search. Default all."),
+        limit: z.number().int().min(1).max(20).default(5).describe("Most matches to return, 1 to 20. Default 5."),
+      },
+      outputSchema: findSimilarIssuesOutput,
+      annotations: READ_ONLY,
+    },
+    ({ text, repo, state, limit }) =>
+      answer(async () => {
+        const result = await searchBugs(text, { repo, state, limit });
+        return {
+          text: formatMatches(result.matches, result.searched, result.sources),
+          data: { searched: result.searched, sources: result.sources, matches: result.matches.map(matchData) },
+        };
+      }),
+  );
+
+  server.registerTool(
+    "draft_bug_report",
+    {
+      title: "Draft a bug report for a flaky test",
+      description:
+        "Drafts a Markdown bug report for a flaky test from its radar history (score, commits that flipped, latest " +
+        "failure) and lists possible duplicates from the configured bug sources. It only drafts: nothing is filed.",
+      inputSchema: { testId: testIdSchema },
+      outputSchema: draftBugReportOutput,
+      annotations: READ_ONLY,
+    },
+    ({ testId }) =>
+      answer(async () => {
+        const draft = draftBugReport(await radar.testDetail(testId));
+        let search: DuplicateSearch;
+        try {
+          search = await searchBugs(draft.searchText, { state: "all", limit: 5 });
+        } catch (error) {
+          if (!(error instanceof BugSourceError)) throw error;
+          search = { error: error.message };
+        }
+        const text = [
+          `# ${draft.title}`,
+          "",
+          `Suggested labels: ${draft.labels.join(", ")}`,
+          "",
+          draft.body,
+          "",
+          formatDuplicateSection(search),
+          "",
+          "This is a draft. Nothing was filed.",
+        ].join("\n");
+        return {
+          text,
+          data: {
+            title: draft.title,
+            labels: draft.labels,
+            body: draft.body,
+            possibleDuplicates: "error" in search ? [] : search.matches.map(matchData),
+            duplicateSearchError: "error" in search ? search.error : null,
           },
         };
       }),
