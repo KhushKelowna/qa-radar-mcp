@@ -1,6 +1,6 @@
 {
   "name": "qa-radar-mcp",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "description": "MCP server that lets Claude query Flaky Test Radar results and search for duplicate bugs.",
   "license": "MIT",
   "type": "module",

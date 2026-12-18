@@ -4,9 +4,87 @@ An [MCP](https://modelcontextprotocol.io) server that lets Claude query test res
 [Flaky Test Radar](https://github.com/KhushKelowna/flaky-test-radar) and search for duplicate
 bugs before filing a new one. Built with Claude Code as part of an AI-first QA portfolio.
 
-Ask Claude things like "which tests are flakiest in demo-shop on main?", "why is the discount
-code test flaky?" or "draft a bug for it, and check it isn't already reported", and it answers
-from live data instead of guessing.
+Ask Claude "which tests are flakiest in demo-shop on main?", "why is the discount code test
+flaky?" or "draft a bug for it, and check it isn't already reported", and it answers from live
+data instead of guessing. It needs no API key and never writes anything.
+
+Part of an AI-first QA lab built with Claude Code:
+
+| Repo | What it shows |
+| --- | --- |
+| [flaky-test-radar](https://github.com/KhushKelowna/flaky-test-radar) | The app under test: a dashboard ([live](https://flaky-test-radar.vercel.app)) that collects CI test results and scores flaky tests. |
+| [spec-to-test-cases](https://github.com/KhushKelowna/spec-to-test-cases) | AI test design: test cases traced to requirement lines, with confidence scores. |
+| [flaky-test-radar-e2e](https://github.com/KhushKelowna/flaky-test-radar-e2e) | Playwright and Appium automation, automation PRs and self-healing locators. |
+| **qa-radar-mcp** (this repo) | Gives Claude the radar's results and duplicate bug search as tools. |
+
+```mermaid
+flowchart LR
+  CC["Claude Code<br/>(skill: triage-flaky-test)"] -- stdio --> S["qa-radar MCP server"]
+  S -- "GET /api/..." --> R["Flaky Test Radar<br/>read API"]
+  S -- "GET /repos/.../issues" --> G["GitHub issues"]
+  S --> F["Bug file or<br/>demo bugs"]
+  S --> RANK["Local ranking<br/>(TF-IDF, no model)"]
+```
+
+## A triage, step by step
+
+These are the server's real answers on the live demo data (18 December 2026), in the order the
+[triage skill](.claude/skills/triage-flaky-test/SKILL.md) calls them.
+
+**1. Which test is flakiest on main?** `list_flaky_tests {"project": "demo-shop", "branch": "main", "limit": 5}`
+
+```text
+Demo shop (demo-shop), branch main: showing 5 of 10 matching tests, flakiest first.
+1. 33% Flaky - web/checkout > applies discount code. 11 of 37 repeated commits flipped. Last failed 2026-12-18. id: cmxtcit8h0000sp2v4ci8kykl
+2. 30% Flaky - mobile/profile > avatar updates on save. 10 of 37 repeated commits flipped. Last failed 2026-12-16. id: cmxtcit8h0005sp2vdqns7y5a
+3. 17% Flaky - web/dashboard > loads chart after login. 6 of 37 repeated commits flipped. Last failed 2026-12-18. id: cmxtcit8h0002sp2v5kvy05nc
+...
+```
+
+**2. Why is it flaky?** `get_test_history {"testId": "cmxtcit8h0000sp2v4ci8kykl"}`
+
+```text
+web/checkout > applies discount code (project Demo shop, demo-shop)
+Score: 34% Flaky. 14 of 46 commits that ran more than once flipped. 108 counted results.
+Last 50 results, oldest first (P passed, F failed, S skipped): FPFPPPPFPPPPPPPFPPFPPFPPPPPFPFPPPPPFPPPPPPFPFPFPPP
+Commits with both a pass and a fail, newest first:
+- 4c7f8d7 on main: 1 passed, 1 failed, last run 2026-12-18
+- a4d2512 on main: 1 passed, 1 failed, last run 2026-12-17
+- a83c922 on main: 1 passed, 1 failed, last run 2026-12-16
+- cbc6b04 on main: 1 passed, 1 failed, last run 2026-12-13
+- a9c2730 on feature/new-checkout: 1 passed, 1 failed, last run 2026-12-12
+...
+Latest failure 2026-12-18 on 4c7f8d7: Timeout 5000ms exceeded waiting for [data-testid="discount-total"]
+Run: https://github.com/example/demo-shop/actions/runs/1108
+```
+
+(The history covers all branches, so its score is 34%. The main-only list says 33%.)
+
+**3. Is it already reported?** `find_similar_issues {"text": "web/checkout > applies discount code. Timeout 5000ms exceeded waiting for [data-testid=\"discount-total\"]"}`
+
+```text
+Searched 16 bugs in demo-shop bug tracker (synthetic demo data). 1 similar:
+1. DEMO-101 "Checkout: discount total sometimes never appears" (open, demo-shop bug tracker (synthetic demo data)): 34% likely duplicate. Shared terms: total, discount, discount total, checkout, waiting data.
+```
+
+There is a likely duplicate, so the skill stops here and suggests adding the new flipped commits
+to DEMO-101 instead of filing a new bug. When nothing matches, it calls `draft_bug_report`:
+
+```text
+# Flaky test: mobile/profile > avatar updates on save (27% flaky)
+
+Suggested labels: flaky-test, mobile
+
+## Summary
+...
+## Possible duplicates
+
+Searched 16 bugs in demo-shop bug tracker (synthetic demo data). Check these before filing:
+
+- DEMO-103 Avatar image keeps loading after saving profile on Android (open): 40% likely duplicate
+
+This is a draft. Nothing was filed.
+```
 
 ## Tools
 
@@ -18,38 +96,11 @@ from live data instead of guessing.
 | `find_similar_issues` | Ranks existing bugs by similarity to a new one, each with a verdict (likely duplicate or related) and the shared terms that explain it. Filters: `repo`, `state`, `limit`. |
 | `draft_bug_report` | Drafts a Markdown bug report for a flaky test (summary, flipped commits, latest failure, labels) and lists possible duplicates. It never files anything. |
 
-Every tool is read-only. Each returns a short text summary for the model and structured content
-that matches a declared output schema. Scores use the radar's own rules
+Every tool is read-only and says so (`readOnlyHint`). Each returns a short text summary for the
+model and structured content that matches a declared output schema. Errors (unknown project,
+timeout, GitHub rate limit) come back as tool errors that tell the model what to do next. Scores
+use the radar's own rules
 ([specs/02-flaky-score.md](https://github.com/KhushKelowna/flaky-test-radar/blob/main/specs/02-flaky-score.md)).
-
-Example (`get_test_history` on the live demo data):
-
-```text
-web/checkout > applies discount code (project Demo shop, demo-shop)
-Score: 34% Flaky. 14 of 46 commits that ran more than once flipped. 108 counted results.
-Last 50 results, oldest first (P passed, F failed, S skipped): FPFPPPPFPPPPPPPFPPFPPFPPPPPFPFPPPPPFPPPPPPFPFPFPPP
-Commits with both a pass and a fail, newest first:
-- 4c7f8d7 on main: 1 passed, 1 failed, last run 2026-12-18
-- a4d2512 on main: 1 passed, 1 failed, last run 2026-12-17
-...
-Latest failure 2026-12-18 on 4c7f8d7: Timeout 5000ms exceeded waiting for [data-testid="discount-total"]
-```
-
-Example (`draft_bug_report` on a live demo test, shortened):
-
-```text
-# Flaky test: mobile/profile > avatar updates on save (27% flaky)
-
-Suggested labels: flaky-test, mobile
-...
-## Possible duplicates
-
-Searched 16 bugs in demo-shop bug tracker (synthetic demo data). Check these before filing:
-
-- DEMO-103 Avatar image keeps loading after saving profile on Android (open): 40% likely duplicate
-
-This is a draft. Nothing was filed.
-```
 
 ## How duplicate search works
 
@@ -139,6 +190,36 @@ Requirements are in [docs/requirements.md](docs/requirements.md); test names ref
 ```sh
 npm run lint && npm run typecheck && npm test && npm run build
 ```
+
+## Where Claude got it wrong
+
+Claude Code wrote this server, and the tests and live checks caught real mistakes along the way.
+Each one is fixed and covered by a test.
+
+| What went wrong | How it was caught | Fix |
+| --- | --- | --- |
+| The first duplicate thresholds (50% likely duplicate, 25% related) were guesses. On the demo bugs, no real duplicate reached 50%, and two scored under 25%, so they were missed. Lowering to 30% and 15% still called only 6 of 10 real duplicates "likely". | Running known duplicates through the ranking, then the labelled evaluation set. | Added light stemming ("codes" matches "code"). Now all 10 rank first and 9 of 10 are likely duplicates, with no false "likely duplicate". The thresholds can only change with the evaluation set. |
+| Stemming showed users clipped words as shared terms ("renam", "previou"). | Reading real output in the live check, not the tests. | Show terms as written in the new bug, and stop stemming words ending in -us and -is. |
+| When every test in a project had no score yet, `list_flaky_tests` just said "no matching tests". A model would conclude the project had no tests at all. | Running it on the live `flaky-test-radar` project, where all 79 tests had no score. | The answer now says how many tests were left out and how to list them (REQ-TOOL-002). |
+| An error message ended in two full stops ("Database down.."). | The unit test's exact expected message. | Reworded so the radar's own message is quoted after the sentence. |
+| The live check could not reach the radar at all: Node's `fetch` ignores `HTTPS_PROXY`. | The first live run, behind a proxy. | Documented `NODE_USE_ENV_PROXY=1`; no code change needed. |
+| A live check used a fixed test ID, which broke the next day because the demo data is regenerated daily. | The second live run. | Live tests check rules that hold for any data (labels match scores, flakiest first) instead of fixed IDs. |
+
+Not yet verified: running the triage skill end to end inside Claude Code, because the cloud
+session that built this could not sign Claude Code in. The setup itself is covered by tests that
+start the exact `.mcp.json` command.
+
+## How it was built
+
+Four milestones, one pull request each, all written with Claude Code and merged with CI green:
+
+1. [Test result tools](https://github.com/KhushKelowna/qa-radar-mcp/pull/1): the server, three tools, contract tests through a real MCP client.
+2. [Duplicate bug search](https://github.com/KhushKelowna/qa-radar-mcp/pull/2): local ranking, the evaluation set, bug drafts.
+3. [Claude Code wiring](https://github.com/KhushKelowna/qa-radar-mcp/pull/3): `.mcp.json`, permissions, the triage skill and prompt, live CI.
+4. This README.
+
+Requirements come first in [docs/requirements.md](docs/requirements.md), and every test name
+starts with the requirement it covers.
 
 ## License
 
