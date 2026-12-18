@@ -74,10 +74,36 @@ trade-off keeps it free, fast and explainable.
 
 Needs Node 22 or later. No API keys: the server reads the radar's public read API.
 
+**In this repo**, the setup is checked in, so cloning is enough:
+
 ```sh
 git clone https://github.com/KhushKelowna/qa-radar-mcp.git
 cd qa-radar-mcp && npm ci && npm run build
-claude mcp add qa-radar -- node "$PWD/dist/index.js"
+claude
+```
+
+Approve the `qa-radar` server when Claude Code asks. Then try:
+
+```text
+> /triage-flaky-test demo-shop on main
+> Which tests are flakiest in demo-shop? Is the checkout one already reported?
+```
+
+What is checked in:
+
+| File | What it does |
+| --- | --- |
+| [.mcp.json](.mcp.json) | Registers the server as `qa-radar` (`node dist/index.js` over stdio). |
+| [.claude/settings.json](.claude/settings.json) | Allows the five read-only tools without a permission prompt. |
+| [.claude/skills/triage-flaky-test/SKILL.md](.claude/skills/triage-flaky-test/SKILL.md) | A skill that triages a flaky test: find it, read its history, look for an existing bug, and only then draft one. It never files anything. |
+
+The server also offers the same steps as an MCP prompt, `triage_flaky_test`, for other MCP
+clients (in Claude Code it shows up as `/mcp__qa-radar__triage_flaky_test`).
+
+**In any other project**, add it once for your user:
+
+```sh
+claude mcp add --scope user qa-radar -- node /path/to/qa-radar-mcp/dist/index.js
 ```
 
 | Variable | Default | Meaning |
@@ -102,6 +128,11 @@ Behind an HTTP proxy, also set `NODE_USE_ENV_PROXY=1` so Node's `fetch` uses `HT
   in-memory transport, so they check what Claude sees: tool names, annotations, schemas, results
   and errors. A fake radar and a fake GitHub sit behind it.
 - **A stdio test** builds the server and starts it as a child process, the way Claude Code does.
+- **Setup tests** start the exact command in `.mcp.json`, and check that every allowed tool exists
+  and is read-only and that the skill only names real tools.
+- **Live tests** (`npm run test:live`) run the built server against the live radar and real
+  GitHub, read-only, on every PR and nightly. The demo data changes daily, so they check rules
+  that always hold: labels match scores, flakiest first, valid history strips.
 
 Requirements are in [docs/requirements.md](docs/requirements.md); test names reference their IDs.
 

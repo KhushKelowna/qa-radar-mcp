@@ -7,7 +7,7 @@ bugs. Part of the author's AI-first QA portfolio, written with Claude Code.
 ## Source of truth
 
 - `docs/requirements.md` holds this repo's requirements (`REQ-API`, `REQ-TOOL`, `REQ-DUP`,
-  `REQ-BUG`, `REQ-CI`).
+  `REQ-BUG`, `REQ-CC`, `REQ-CI`).
   Update it first when behaviour changes, and reference the IDs in test names, e.g.
   `it("REQ-TOOL-002: leaves out tests with no score")`.
 - The radar's own rules (score, labels, read API) live in its `specs/`. Never re-define them here;
@@ -37,6 +37,9 @@ bugs. Part of the author's AI-first QA portfolio, written with Claude Code.
 
 - `npm run lint` / `npm run typecheck` / `npm test` / `npm run build`
 - `npm run dev` runs the server from source over stdio.
+- `npm run test:live` runs read-only checks against the live radar and GitHub (needs the network).
+- When adding a tool, update `.claude/settings.json` (only if it is read-only) and the skill if it
+  belongs in triage. `src/claude-code.test.ts` fails until they agree.
 - Run all of them before every commit. CI runs all of them. Never merge with CI red or still running.
 
 ## Git workflow
