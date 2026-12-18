@@ -17,11 +17,12 @@ import { draftBugReport, formatDuplicateSection, formatMatches, type DuplicateSe
 import { repoSchema } from "./lib/bug-schemas.js";
 import { labelSchema, projectSlugSchema, testIdSchema } from "./lib/inputs.js";
 import { buildIndex, rankSimilar, type Match } from "./lib/similarity.js";
+import { triagePrompt } from "./lib/triage.js";
 import { BugSourceError, collectBugs, type BugSearchSources } from "./bug-sources.js";
 import { RadarError, type RadarClient } from "./radar-client.js";
 
 export const SERVER_NAME = "qa-radar";
-export const SERVER_VERSION = "0.2.0";
+export const SERVER_VERSION = "0.3.0";
 
 /** REQ-TOOL-006: every tool only reads, from a service outside this machine. */
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true } as const;
@@ -319,6 +320,22 @@ export function createServer(radar: RadarClient, bugSources: BugSearchSources): 
           },
         };
       }),
+  );
+
+  server.registerPrompt(
+    "triage_flaky_test",
+    {
+      title: "Triage a flaky test",
+      description:
+        "Finds a project's flakiest test, explains its history, checks for an existing bug and drafts a new one if needed.",
+      argsSchema: {
+        project: projectSlugSchema,
+        branch: z.string().min(1).max(200).optional().describe("Only count runs on this branch."),
+      },
+    },
+    ({ project, branch }) => ({
+      messages: [{ role: "user", content: { type: "text", text: triagePrompt(project, branch) } }],
+    }),
   );
 
   return server;
