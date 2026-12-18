@@ -261,4 +261,17 @@ describe("MCP contract", () => {
     expect(result.isError).toBe(true);
     expect(text(result)).toContain("Call list_flaky_tests");
   });
+
+  it("REQ-CC-004: offers the triage_flaky_test prompt with the project and branch", async () => {
+    const c = await connect();
+    const { prompts } = await c.listPrompts();
+    expect(prompts.map((p) => p.name)).toEqual(["triage_flaky_test"]);
+    expect(prompts[0]?.arguments).toEqual([
+      expect.objectContaining({ name: "project", required: true }),
+      expect.objectContaining({ name: "branch", required: false }),
+    ]);
+    const prompt = await c.getPrompt({ name: "triage_flaky_test", arguments: { project: "demo-shop", branch: "main" } });
+    const message = prompt.messages[0]?.content;
+    expect(message?.type === "text" ? message.text : "").toContain("project demo-shop on branch main");
+  });
 });
