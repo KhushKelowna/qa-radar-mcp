@@ -1,0 +1,21 @@
+{
+  "source": "demo-shop bug tracker (synthetic demo data)",
+  "bugs": [
+    { "id": "DEMO-101", "state": "open", "title": "Checkout: discount total sometimes never appears", "body": "Applying the code SAVE10 on the checkout page usually updates the total, but about one run in five the discount-total element never renders and the Playwright test times out after 5000ms waiting for [data-testid=\"discount-total\"]. Seen on main in CI only." },
+    { "id": "DEMO-102", "state": "closed", "title": "Discount code input accepts lowercase codes only", "body": "Entering SAVE10 fails but save10 works. Codes should be case-insensitive. Fixed by normalising the code on the server." },
+    { "id": "DEMO-103", "state": "open", "title": "Avatar image keeps loading after saving profile on Android", "body": "After tapping Save on the profile screen the avatar-image element shows a spinner for more than 10 seconds. The Appium test 'avatar updates on save' fails intermittently on the emulator." },
+    { "id": "DEMO-104", "state": "closed", "title": "Profile save button disabled after rotating the phone", "body": "Rotate to landscape on the profile screen and the Save button stays disabled. Reproducible every time on Android 14." },
+    { "id": "DEMO-105", "state": "open", "title": "Dashboard chart re-renders after login and detaches svg", "body": "Right after login the dashboard chart renders twice. Tests that grab svg[data-testid=chart] during the first render fail with 'Element is not attached to the DOM'." },
+    { "id": "DEMO-106", "state": "open", "title": "Dashboard chart colours fail contrast in dark mode", "body": "The pass rate line uses a grey that does not meet WCAG AA contrast on the dark background." },
+    { "id": "DEMO-107", "state": "open", "title": "Token refresh fails with ECONNRESET under load", "body": "Calls to /oauth/token sometimes fail with ECONNRESET when several requests refresh an expired token at the same time. The API test 'refreshes an expired token' is flaky because of this." },
+    { "id": "DEMO-108", "state": "closed", "title": "Login page shows the wrong error for a locked account", "body": "A locked account sees 'wrong password' instead of 'account locked'." },
+    { "id": "DEMO-109", "state": "open", "title": "Search returns a stale result after clearing filters", "body": "Search for a term with no matches right after another search and the page shows 1 result from the previous query instead of the empty state. Looks like a stale cache entry." },
+    { "id": "DEMO-110", "state": "closed", "title": "Date range filter ignores the end date", "body": "Filtering search results by date range includes items after the end date. Off-by-one in the query." },
+    { "id": "DEMO-111", "state": "open", "title": "Onboarding intro shown again on second app launch", "body": "On some devices the intro screen is visible on the second launch even though the user already skipped it. The skip flag is written after the app is backgrounded." },
+    { "id": "DEMO-112", "state": "closed", "title": "Uploading a 12 MB report returns 500 instead of 413", "body": "The ingest API should reject files over 10 MB with 413 Payload Too Large, but it crashes with 500." },
+    { "id": "DEMO-113", "state": "closed", "title": "Re-uploading the same run creates duplicate results", "body": "Uploading a report for a run that already exists adds a second copy of every result instead of replacing the run." },
+    { "id": "DEMO-114", "state": "open", "title": "Cart badge count wrong after removing an item", "body": "Remove one of two items from the cart and the badge still shows 2 until the page is reloaded." },
+    { "id": "DEMO-115", "state": "open", "title": "Checkout timeout waiting for payment iframe on slow networks", "body": "With network throttling the payment iframe takes more than 5000ms to load and the checkout test times out." },
+    { "id": "DEMO-116", "state": "closed", "title": "Expired discount code shows a generic error", "body": "Applying an expired code says 'Something went wrong' instead of 'This code has expired'." }
+  ]
+}
