@@ -45,9 +45,10 @@ export function draftBugReport(test: TestDetail): BugDraft {
   const { score } = test;
   const scoreText = score.score === null ? "score: Not enough data" : `${percent(score.score)} flaky`;
   const area = test.suite.split("/")[0];
-  const labels = ["flaky-test", ...(area ? [area] : [])];
-
   const flips = flippedCommits(test.history);
+  const flaky = score.flippedCommits > 0 || flips.length > 0; // REQ-BUG-005
+  const labels = [...(flaky ? ["flaky-test"] : []), ...(area ? [area] : [])];
+
   const evidence =
     flips.length === 0
       ? [`No commit in the last ${test.history.length} results has both a pass and a fail.`]
@@ -75,7 +76,10 @@ export function draftBugReport(test: TestDetail): BugDraft {
   const body = [
     "## Summary",
     "",
-    `\`${name}\` in project ${test.project.name} (\`${test.project.slug}\`) both passed and failed on the same commit. ` +
+    `\`${name}\` in project ${test.project.name} (\`${test.project.slug}\`) ` +
+      (flaky
+        ? "both passed and failed on the same commit. "
+        : "has no commit on which it both passed and failed, so nothing shows it is flaky. ") +
       `Flaky score ${formatScore(score.score, score.label)}: ${score.flippedCommits} of ${score.repeatedCommits} commits ` +
       `that ran more than once flipped (${score.countedResults} counted results).`,
     "",
@@ -95,7 +99,7 @@ export function draftBugReport(test: TestDetail): BugDraft {
   ].join("\n");
 
   const searchText = failure?.message ? `${name}. ${failure.message}` : name;
-  return { title: `Flaky test: ${name} (${scoreText})`, labels, body, searchText };
+  return { title: `${flaky ? "Flaky test" : "Not confirmed flaky"}: ${name} (${scoreText})`, labels, body, searchText };
 }
 
 export type DuplicateSearch =

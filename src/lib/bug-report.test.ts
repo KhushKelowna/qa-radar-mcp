@@ -104,9 +104,27 @@ describe("draftBugReport", () => {
         latestFailure: null,
       }),
     );
-    expect(draft.title).toBe("Flaky test: web/checkout > applies discount code (score: Not enough data)");
+    expect(draft.title).toBe("Not confirmed flaky: web/checkout > applies discount code (score: Not enough data)");
     expect(draft.body).toContain("No commit in the last 1 results has both a pass and a fail.");
     expect(draft.body).toContain("No failure recorded.");
+  });
+
+  it("REQ-BUG-005: does not call a test flaky when no commit both passed and failed", () => {
+    const draft = draftBugReport(
+      testDetail({
+        score: { score: 0, countedResults: 20, repeatedCommits: 9, flippedCommits: 0, label: "Stable" },
+        history: [historyEntry({ status: "failed", commitSha: "a1" }), historyEntry({ status: "passed", commitSha: "b2" })],
+      }),
+    );
+    expect(draft.title).toBe("Not confirmed flaky: web/checkout > applies discount code (0% flaky)");
+    expect(draft.labels).toEqual(["web"]);
+    expect(draft.body).toContain("has no commit on which it both passed and failed, so nothing shows it is flaky. Flaky score 0% Stable");
+  });
+
+  it("REQ-BUG-005: trusts the score when the flips are older than the history shown", () => {
+    const draft = draftBugReport(testDetail({ history: [historyEntry()] }));
+    expect(draft.labels).toContain("flaky-test");
+    expect(draft.body).toContain("both passed and failed on the same commit.");
   });
 
   it("REQ-BUG-002: builds the duplicate search text from the test and failure message", () => {
