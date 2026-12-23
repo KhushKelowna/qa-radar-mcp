@@ -82,6 +82,9 @@ Test names reference these IDs.
   flaky test: a title with the test and its score, a summary, the evidence (up to 5 commits that
   both passed and failed, newest first, with branch), the latest failure message and run link, and
   suggested labels (`flaky-test` and the suite's first path segment, for example `web`).
+- **REQ-BUG-005:** A test with no commit that both passed and failed is not reported as flaky: the
+  title says "Not confirmed flaky", the summary says no such commit was found, and the `flaky-test`
+  label is left out.
 - **REQ-BUG-002:** The draft ends with possible duplicates: it runs the same search as
   `find_similar_issues` on the draft's title and failure message. If that search fails, the draft
   is still returned with a note saying why.
